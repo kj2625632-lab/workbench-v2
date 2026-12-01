@@ -8,6 +8,7 @@ const navItems = [
   { icon: "🎬", label: "视频工作台", href: "/video" },
   { icon: "🎞️", label: "分镜工作台", href: "/storyboard" },
   { icon: "🔍", label: "提示词反推", href: "/reverse" },
+  { icon: "🔊", label: "TTS 配音", href: "/tts" },
   { icon: "📁", label: "素材库", href: "/assets" },
 ];
 const bottomItems = [
@@ -35,6 +36,13 @@ export default function ClientShell({ children }: { children: React.ReactNode })
   if (state === "loading") return <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", fontFamily: "-apple-system, sans-serif", color: "#9ca3af" }}>验证登录中...</div>;
   if (state === "login" || state === "admin") return <>{children}</>;
 
+  const isActive = (href: string) => {
+    if (typeof window === "undefined") return false;
+    const p = window.location.pathname;
+    if (href === "/") return p === "/" || p === "/dashboard";
+    return p === href || p.startsWith(href + "/");
+  };
+
   return (
     <div style={{ display: "flex", height: "100vh" }}>
       <aside style={{ width: "240px", background: "#fff", borderRight: "1px solid #e5e7eb", display: "flex", flexDirection: "column", flexShrink: 0 }}>
@@ -44,7 +52,23 @@ export default function ClientShell({ children }: { children: React.ReactNode })
         </div>
         <nav style={{ flex: 1, padding: "0 12px", overflow: "auto" }}>
           {navItems.map((item) => (
-            <a key={item.href} href={item.href} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "11px 12px", borderRadius: "10px", fontSize: "14px", color: "#4b5563", textDecoration: "none", marginBottom: "4px" }}>
+            <a
+              key={item.href}
+              href={item.href}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "11px 12px",
+                borderRadius: "10px",
+                fontSize: "14px",
+                color: isActive(item.href) ? "#5b21b6" : "#4b5563",
+                background: isActive(item.href) ? "#f5f3ff" : "transparent",
+                fontWeight: isActive(item.href) ? 600 : 400,
+                textDecoration: "none",
+                marginBottom: "4px",
+              }}
+            >
               <span style={{ fontSize: "18px" }}>{item.icon}</span>{item.label}
             </a>
           ))}

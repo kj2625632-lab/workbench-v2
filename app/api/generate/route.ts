@@ -13,6 +13,8 @@ export async function POST(req: NextRequest) {
       style = "auto",
       num_images = 1,
       image_url,
+      negative_prompt,
+      seed,
     } = body;
 
     if (!prompt?.trim()) {
@@ -31,18 +33,42 @@ export async function POST(req: NextRequest) {
       oil: ", oil painting style, warm tones",
       ins: ", instagram aesthetic, lifestyle photography, natural light",
     };
-    const enhancedPrompt = prompt + (styleMap[style] || "");
+    let enhancedPrompt = prompt + (styleMap[style] || "");
+    if (negative_prompt?.trim()) {
+      enhancedPrompt += `\nAvoid: ${negative_prompt.trim()}`;
+    }
 
     const modelInfo = IMAGE_MODELS[model as keyof typeof IMAGE_MODELS];
     if (!modelInfo) {
       return NextResponse.json({ error: `Unsupported model: ${model}` }, { status: 400 });
     }
 
+    const n = Math.min(Math.max(Number(num_images) || 1, 1), 4);
+    const seedNum =
+      seed !== undefined && seed !== null && `${seed}`.trim() !== ""
+        ? Number(seed)
+        : undefined;
+
     let result;
     if (image_url) {
-      result = await editImage({ prompt: enhancedPrompt, image_url, model: modelInfo.id, num_images });
+      result = await editImage({
+        prompt: enhancedPrompt,
+        image_url,
+        model: modelInfo.id,
+        num_images: n,
+        negative_prompt,
+        seed: seedNum,
+      });
     } else {
-      result = await generateImage({ prompt: enhancedPrompt, model: modelInfo.id, width, height, num_images });
+      result = await generateImage({
+        prompt: enhancedPrompt,
+        model: modelInfo.id,
+        width,
+        height,
+        num_images: n,
+        negative_prompt,
+        seed: seedNum,
+      });
     }
 
     return NextResponse.json({
@@ -69,6 +95,8 @@ async function generateImage(params: any) {
       prompt: params.prompt,
       n: params.num_images,
       size: `${params.width}x${params.height}`,
+      ...(params.negative_prompt ? { negative_prompt: params.negative_prompt } : {}),
+      ...(params.seed !== undefined && !Number.isNaN(params.seed) ? { seed: params.seed } : {}),
     }),
     signal: AbortSignal.timeout(120000),
   });
@@ -81,7 +109,8 @@ async function generateImage(params: any) {
   const data = await resp.json();
   return {
     images: (data.data || []).map((img: any) => ({
-      url: img.url || img.b64_json ? `data:image/png;base64,${img.b64_json}` : img.url,
+      url: img.url || (img.b64_json ? `data:image/png;base64,${img.b64_json}` : ""),
+      src: img.url || (img.b64_json ? `data:image/png;base64,${img.b64_json}` : ""),
     })),
   };
 }
@@ -98,6 +127,8 @@ async function editImage(params: any) {
       prompt: params.prompt,
       image: params.image_url,
       n: params.num_images,
+      ...(params.negative_prompt ? { negative_prompt: params.negative_prompt } : {}),
+      ...(params.seed !== undefined && !Number.isNaN(params.seed) ? { seed: params.seed } : {}),
     }),
     signal: AbortSignal.timeout(120000),
   });
@@ -111,6 +142,7 @@ async function editImage(params: any) {
   return {
     images: (data.data || []).map((img: any) => ({
       url: img.url || (img.b64_json ? `data:image/png;base64,${img.b64_json}` : ""),
+      src: img.url || (img.b64_json ? `data:image/png;base64,${img.b64_json}` : ""),
     })),
   };
 }
