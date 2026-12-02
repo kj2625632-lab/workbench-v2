@@ -126,3 +126,22 @@ function pushTask(type, modelName, desc, cost) {
     }, 700);
   }, 900);
 }
+
+/* ===== 账号/流水持久化（注册的账号刷新不丢） ===== */
+function saveAccounts() {
+  try { localStorage.setItem('bk_db', JSON.stringify({ accounts: DB_ACCOUNTS, ledger: DB_LEDGER, tasks: DB_TASKS, perms: DB_PERMS })); } catch {}
+}
+function loadAccounts() {
+  try {
+    const d = JSON.parse(localStorage.getItem('bk_db') || 'null');
+    if (!d) return false;
+    if (Array.isArray(d.accounts) && d.accounts.length) {
+      // merge: keep built-in admin, add stored accounts
+      d.accounts.forEach(a => { if (!DB_ACCOUNTS.find(x => x.id === a.id || x.name === a.name)) DB_ACCOUNTS.push(a); });
+    }
+    if (Array.isArray(d.ledger) && d.ledger.length) DB_LEDGER.unshift(...d.ledger.filter(t => !DB_LEDGER.find(x => x.id === t.id)));
+    if (Array.isArray(d.tasks) && d.tasks.length) DB_TASKS.unshift(...d.tasks.filter(t => !DB_TASKS.find(x => x.id === t.id)));
+    if (d.perms) Object.assign(DB_PERMS, d.perms);
+    return true;
+  } catch { return false; }
+}
