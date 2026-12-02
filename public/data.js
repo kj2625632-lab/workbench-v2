@@ -94,3 +94,35 @@ function isAtLeast(role) {
   const order = { guest: 0, user: 1, reseller: 2, admin: 3 };
   return (order[SESSION.role] || 0) >= order[role];
 }
+
+/* ---------- 权限（admin 可按人开通模块；下线只见自己名下数据） ---------- */
+DB_PERMS = {};
+const ALL_PERMS = [
+  ['manageUsers', '用户管理（调额/封禁）'],
+  ['manageDownline', '下线管理（自己的客人/下线）'],
+  ['viewUsage', '查看用量（仅自己名下）'],
+  ['viewBilling', '查看扣费流水（仅自己名下）'],
+  ['managePricing', '计费/价格管理'],
+  ['managePay', '充值/兑换码管理'],
+  ['manageGateway', 'API 网关']
+];
+function permsOf(id) { return DB_PERMS[id] || {}; }
+function can(perm) {
+  if (SESSION.role === 'admin') return true;
+  return !!permsOf(SESSION.accountId)[perm];
+}
+function myDownline() {
+  const u = me();
+  if (!u.inviteCode) return [];
+  return DB_ACCOUNTS.filter(a => a.id !== u.id && a.invitedBy === u.inviteCode);
+}
+function downlineTree(code) {
+  const direct = DB_ACCOUNTS.filter(a => a.invitedBy === code && a.id !== acct('U-0001')?.id);
+  let all = [...direct];
+  direct.filter(a => a.inviteCode).forEach(a => { all = all.concat(downlineTree(a.inviteCode)); });
+  return all.filter((a, i, arr) => arr.findIndex(x => x.id === a.id) === i);
+}
+function setPerm(userId, perm, val) {
+  if (!DB_PERMS[userId]) DB_PERMS[userId] = {};
+  DB_PERMS[userId][perm] = !!val;
+}
