@@ -1,62 +1,5 @@
 /* ============ 管理端（admin=平台全量；reseller=仅自己渠道） ============ */
-function viewAdmin(inner) {
-  const isAdmin = SESSION.role === 'admin';
-  const isReseller = SESSION.role === 'reseller';
-  const nav = [];
-  if (isAdmin) nav.push(['', '📊', '数据概览'], ['users', '👥', '用户管理'], ['orders', '💳', '资金流水'], ['billing', '💰', '计费中心'], ['leadapi', '🚀', '引流 API'], ['gateway', '🔑', 'API 网关'], ['logs', '🧾', '任务日志'], ['audit', '📜', '审计日志']);
-  else if (isReseller) nav.push(['', '📊', '我的渠道'], ['users', '👥', '我的客户'], ['orders', '💳', '客户流水'], ['billing', '💰', '零售价设置'], ['logs', '🧾', '任务日志']);
-  const seg = (currentRoute().split('/')[2]) || '';
-  const meAcc = me();
-  return `
-  <div class="admin-shell">
-    <aside class="sidebar" id="sidebar" style="background:#16162a;color:#a5adc4">
-      <div class="logo"><h1 style="color:#fff">⚙️ 管理端</h1>
-        <p style="color:#8b93a9">${isAdmin ? '平台 admin' : isReseller ? '渠道商（下线）视角' : '未登录'}</p></div>
-      <nav style="flex:1;padding:8px 12px">
-        ${nav.map(([h, ico, t]) => `
-          <a class="nav-item ${seg === h ? 'active' : ''}" onclick="toggleSidebar(false);go('/admin/${h}')"><span class="ico">${ico}</span>${t}</a>`).join('')}
-        <div class="nav-sep"></div>
-        <a class="nav-item" onclick="toggleSidebar(false);go('/app')"><span class="ico">🏠</span>前台工作台</a>
-        <a class="nav-item" onclick="toggleSidebar(false);doLogout()"><span class="ico">🚪</span>退出登录</a>
-      </nav>
-      <div class="user-box" style="border-top:1px solid rgba(255,255,255,.08);padding:14px">
-        <div class="avatar">${esc((meAcc.name || 'G')[0].toUpperCase())}</div>
-        <div><div style="color:#fff;font-size:13px;font-weight:700">${esc(meAcc.name || 'guest')}</div>
-        <div style="font-size:11px;opacity:.65">${isAdmin ? '平台管理员' : isReseller ? '渠道商' : '访客'}${isReseller ? ' · 码 ' + meAcc.inviteCode : ''}</div></div>
-      </div>
-    </aside>
-    <div id="scrim" class="scrim hidden" onclick="toggleSidebar(false)"></div>
-    <div class="admin-main">
-      <div class="topbar">
-        <button class="hamburger" onclick="toggleSidebar()">☰</button>
-        <div class="row" style="gap:8px">
-          <span class="badge ${isAdmin ? 'badge-err' : 'badge-info'}">${isAdmin ? 'ADMIN · 全量权限' : isReseller ? '渠道商 · 受限权限' : '访客'}</span>
-          <span class="small muted hidden-mobile">数据实时统计</span>
-        </div>
-        <button class="btn btn-ghost btn-sm" onclick="toggleDark()">🌓</button>
-      </div>
-      <div class="content">${inner}</div>
-    </div>
-  </div>`;
-}
-
-function adminScopeAccounts() {
-  if (SESSION.role === 'admin') return DB_ACCOUNTS.filter(a => a.role !== 'admin');
-  if (SESSION.role === 'reseller') return usersByCode(me().inviteCode);
-  return [];
-}
-function adminScopeLedger() {
-  if (SESSION.role === 'admin') return DB_LEDGER;
-  /* 下线可见：自己账号的流水 + 自己客户的流水 */
-  const ids = [me().id, ...usersByCode(me().inviteCode).map(a => a.id)];
-  return DB_LEDGER.filter(t => ids.includes(t.userId));
-}
-function adminScopeTasks() {
-  if (SESSION.role === 'admin') return DB_TASKS;
-  /* 下线可见：自己用的 + 客户用的 */
-  const ids = [me().id, ...usersByCode(me().inviteCode).map(a => a.id)];
-  return DB_TASKS.filter(t => ids.includes(t.userId));
-}
+function viewAdmin(inner) { return inner; }
 
 function viewAdminHome() {
   const isAdmin = SESSION.role === 'admin';
@@ -474,4 +417,58 @@ function createReseller() {
   closeModal();
   toast('渠道商已创建：' + name, 'ok');
   render();
+}
+
+/* ---------- 权限授予（admin 按人开通；下线只见自己名下） ---------- */
+function openPermModal(userId) {
+  const u = acct(userId); if (!u) return;
+  const p = permsOf(userId);
+  openModal(`<h3 class="mb16">权限设置 · ${esc(u.name)}</h3>
+    <div class="small muted mb16">admin 可按人开通模块权限。下线只可见「自己名下」（自己的客人/下线）的数据。</div>
+    <div style="display:grid;gap:10px">
+      ${ALL_PERMS.map(([k, label]) => `<label class="check-row" style="margin:0"><input type="checkbox" id="perm-${k}" ${p[k] ? 'checked' : ''}><span>${label}</span></label>`).join('')}
+    </div>
+    <button class="btn btn-primary mt16" onclick="savePerms('${userId}')">保存权限</button>
+    <button class="btn btn-ghost mt8" onclick="closeModal()">取消</button>`);
+}
+function savePerms(userId) {
+  ALL_PERMS.forEach(([k]) => { const el = document.getElementById('perm-' + k); setPerm(userId, k, el && el.checked); });
+  closeModal(); toast('权限已保存', 'ok'); render();
+}
+
+function viewAdminDownline() {
+  const isAdmin = SESSION.role === 'admin';
+  const scope = isAdmin ? DB_ACCOUNTS.filter(a => a.id !== 'U-0001') : myDownline();
+  return `<div class="page-head"><h2>${isAdmin ? '🌳 渠道 / 权限' : '🌳 我的下线'}</h2>
+    <p>${isAdmin ? '渠道归属可追溯 · 点「授权」给某个客户/下线开通模块权限' : '我的客人与下线 · 只显示我名下数据'}</p></div>
+  <div class="card"><div class="table-wrap"><table>
+    <thead><tr><th>用户</th><th>角色</th><th>邀请码</th><th>归属</th><th>余额</th><th>累计消费</th><th>状态</th>${isAdmin ? '<th>操作</th>' : ''}</tr></thead><tbody>
+    ${scope.map(u => `<tr><td><strong>${esc(u.name)}</strong></td>
+      <td><span class="badge ${u.role === 'reseller' ? 'badge-brand' : 'badge-info'}">${u.role === 'reseller' ? '下线/渠道' : u.role === 'admin' ? '管理员' : '客户'}</span></td>
+      <td><code>${esc(u.inviteCode || '—')}</code></td><td class="small">${esc(u.invitedBy || 'PLATFORM')}</td>
+      <td>${money(u.balance)}</td><td>${(isAdmin || can('viewBilling')) ? money(u.spent) : '—'}</td>
+      <td>${u.status === 'banned' ? '<span class="badge badge-err">已封禁</span>' : '<span class="badge badge-ok">正常</span>'}</td>
+      ${isAdmin ? `<td><button class="btn btn-outline btn-sm" onclick="openPermModal('${u.id}')">授权</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="8" class="empty">暂无下线</td></tr>'}
+    </tbody></table></div>
+    <div class="small muted mt16">共 ${scope.length} 人 · 权限开通后，对方登录即可看到对应管理模块。</div></div>`;
+}
+
+function viewAdminRedeem() {
+  return `<div class="page-head"><h2>🎟️ 兑换码</h2><p>生成兑换码 → 用户自助充值到账（真实流水）</p></div>
+  <div class="card" style="max-width:560px"><div class="card-title">生成兑换码</div>
+    <div class="field"><label>面额（元）</label><input id="redeem-amt" type="number" min="1" placeholder="如 50"></div>
+    <div class="field"><label>数量</label><input id="redeem-cnt" type="number" min="1" max="50" value="1"></div>
+    <button class="btn btn-primary btn-block" onclick="genRedeem()">生成兑换码</button>
+    <div id="redeem-out" class="mt16"></div></div>`;
+}
+function genRedeem() {
+  const amt = parseFloat(($('#redeem-amt')?.value || '').trim());
+  const cnt = Math.min(50, Math.max(1, parseInt($('#redeem-cnt')?.value || '1', 10) || 1));
+  if (!amt || amt < 1) { toast('请输入面额', 'err'); return; }
+  const codes = [];
+  for (let i = 0; i < cnt; i++) codes.push('BK-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase());
+  window.__redeemPool = (window.__redeemPool || []).concat(codes.map(c => ({ code: c, amt, used: false })));
+  const out = document.getElementById('redeem-out');
+  if (out) out.innerHTML = '<div class="card" style="box-shadow:none;background:var(--surface2)">' + codes.map(c => '<code style="display:block;padding:3px 0">' + c + '　' + money(amt) + '</code>').join('') + '</div>';
+  toast('已生成 ' + cnt + ' 个兑换码', 'ok');
 }
