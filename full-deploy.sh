@@ -20,7 +20,7 @@ curl -sL $B/app/page.tsx -o app/page.tsx
 for d in image chat video storyboard reverse assets tts; do mkdir -p app/$d; curl -sL $B/app/$d/page.tsx -o app/$d/page.tsx; done
 
 # API routes
-for d in chat generate generate/batch reverse storyboard/parse video/generate models tts admin/deploy; do
+for d in chat generate generate/batch reverse storyboard/parse video/generate models tts admin/deploy admin/settings payment/create payment/notify; do
   mkdir -p app/api/$d
   curl -sL $B/app/api/$d/route.ts -o app/api/$d/route.ts
 done
@@ -42,6 +42,8 @@ nohup node node_modules/next/dist/bin/next start -p 3000 > /tmp/wb.log 2>&1 &
 sleep 5
 echo '=== Testing ==='
 echo -n 'SPA views.js: '; curl -s -o /dev/null -w '%{http_code} %{size_download}' http://localhost:3000/views.js
+echo ''
+echo -n 'preview views: '; curl -s -o /dev/null -w '%{http_code} %{size_download}' --resolve superbaokuan.com:80:127.0.0.1 http://superbaokuan.com/views.js
 echo ''
 echo -n 'API models: '; curl -s http://localhost:3000/api/models | head -c 80
 echo ''
