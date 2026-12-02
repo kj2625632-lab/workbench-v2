@@ -51,7 +51,7 @@ function demoQuickLogin(role) {
     acc = DB_ACCOUNTS.find(a => a.role === 'user' && a.invitedBy === 'LIN888');
     if (!acc) { acc = { id: 'U-C' + Date.now().toString(36), name: 'shop_demo', role: 'user', inviteCode: '', invitedBy: 'LIN888', balance: 100, spent: 0, status: 'active', createdAt: new Date().toISOString().slice(0, 10), last: '', phone: '' }; DB_ACCOUNTS.push(acc); }
   }
-  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role;
+  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role; saveSession();
   toast('已登录：' + acc.name, 'ok');
   go(acc.role === 'user' ? '/app' : '/admin');
 }
@@ -174,7 +174,7 @@ function doLogin() {
     newCaptcha(); render(); return;
   }
   STATE.loginFails = 0; STATE.loginLocked = false;
-  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role;
+  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role; saveSession();
   toast('登录成功', 'ok');
   go(acc.role === 'user' ? '/app' : '/admin');
 }
@@ -197,12 +197,12 @@ function doApiKeyLogin() {
   const key = ($('#f-key')?.value || '').trim();
   if (!key.startsWith('bk_') || key.length < 12) { STATE.authMsg = 'API Key 无效'; render(); return; }
   const acc = acct('U-2001');
-  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = 'user';
+  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = 'user'; saveSession();
   toast('API Key 验证通过', 'ok');
   go('/app/settings');
 }
 function doLogout() {
-  SESSION.authed = false; SESSION.accountId = null; SESSION.role = 'guest';
+  clearSession();
   toast('已退出登录'); go('/login');
 }
 
@@ -210,13 +210,14 @@ function doLogout() {
 function viewAppShell(inner) {
   const cur = currentRoute();
   const nav = [
-    ['/', '📊', '概览'], ['/app/chat', '💬', 'AI 对话'], ['/app/image', '🎨', '图片工作台'],
+    ['/app', '📊', '概览'], ['/app/chat', '💬', 'AI 对话'], ['/app/image', '🎨', '图片工作台'],
     ['/app/video', '🎬', '视频工作台'], ['/app/storyboard', '🎞️', '分镜工作台'],
     ['/app/reverse', '🔍', '提示词反推'], ['/app/tts', '🔊', 'TTS 配音'], ['/app/batch', '⚡', '批量生成'],
     ['/app/templates', '📝', '提示词模板'], ['/app/assets', '📁', '素材库'],
     ['/app/queue', '📥', '任务队列'], ['/app/logs', '🧾', '任务日志']
   ];
   const nav2 = [['/app/wallet', '💳', '钱包 / 充值'], ['/app/settings', '⚙️', '设置'], ['/api-docs', '📖', 'API 文档']];
+  const navAdmin = SESSION.role === 'admin' ? [['/app/admin','📊','数据概览'],['/app/admin/users','👥','用户管理'],['/app/admin/downline','🌳','渠道 / 权限'],['/app/admin/orders','💳','资金流水'],['/app/admin/billing','💰','计费中心'],['/app/admin/redeem','🎟️','兑换码'],['/app/admin/leadapi','🚀','引流 API'],['/app/admin/gateway','🔑','API 网关'],['/app/admin/logs','📋','任务日志'],['/app/admin/audit','📜','审计日志']] : (SESSION.role === 'reseller' && (can('manageDownline') || can('viewUsage')) ? [['/app/admin','📊','我的渠道'],['/app/admin/users','👥','我的客户'],['/app/admin/downline','🌳','我的下线'],['/app/admin/orders','💳','客户流水'],['/app/admin/logs','📋','任务日志']] : []);
   const item = ([h, ico, t]) => `<a class="nav-item ${cur === h || (h !== '/' && cur.startsWith(h)) ? 'active' : ''}" onclick="toggleSidebar(false);go('${h}')"><span class="ico">${ico}</span>${t}</a>`;
   const u = me();
   return `
@@ -224,6 +225,7 @@ function viewAppShell(inner) {
     <aside class="sidebar" id="sidebar">
       <div class="logo"><h1>🔥 爆款工作台</h1><p>AI 电商创作平台</p></div>
       <nav>${nav.map(item).join('')}<div class="nav-sep"></div>${nav2.map(item).join('')}
+        ${navAdmin.length ? '<div class="nav-sep"></div><div class="small muted" style="padding:6px 13px;font-weight:700">' + (SESSION.role === 'admin' ? '\u2699\uFE0F 管理员' : '\u{1F333} 渠道管理') + '</div>' + navAdmin.map(item).join('') : ''}
         <div class="nav-sep"></div>
         <a class="nav-item" onclick="toggleSidebar(false);doLogout()"><span class="ico">🚪</span>退出登录</a>
       </nav>
@@ -888,13 +890,12 @@ function viewWallet() {
     </div>` : ''}`;
 }
 
-function startRecharge() {
+async function startRecharge() {
   const amt = parseFloat(($('#recharge-amt')?.value || '').trim());
   if (!amt || amt < 1) { toast('请输入充值金额（≥1 元）', 'err'); return; }
-  const method = (document.querySelector('input[name=pay]:checked') || {}).value || '微信支付';
+  const method = (document.querySelector('input[name=pay]:checked') || {}).value || '对公转账';
   if (method === '对公转账') {
-    openModal(`
-      <h3 class="mb16">对公转账</h3>
+    openModal(`<h3 class="mb16">对公转账</h3>
       <div class="small muted mb16">请转账至以下账户，到账后由人工确认充值（一般 1 个工作日内）：</div>
       <div class="card" style="box-shadow:none;background:var(--surface2)">
         <div class="small">户名：XX 科技有限公司</div>
@@ -906,20 +907,24 @@ function startRecharge() {
       <button class="btn btn-ghost mt8" onclick="closeModal()">返回</button>`);
     return;
   }
-  openModal(`
-    <div class="empty" style="padding:26px">
-      <div class="icon">💳</div>
-      <h3>正在跳转${esc(method)}收银台…</h3>
-      <p class="muted mt8">充值金额 <strong>${money(amt)}</strong> </p>
-      <div class="progress mt16" style="max-width:260px;margin:0 auto"><i style="width:65%"></i></div>
-      <button class="btn btn-primary mt24" onclick="confirmRecharge(${amt})">✓ 模拟支付成功</button>
-      <button class="btn btn-ghost mt8" onclick="closeModal();toast('已取消支付','err')">取消支付</button>
-    </div>`);
+  toast('正在创建支付订单…');
+  try {
+    const resp = await fetch('/api/payment/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: amt, method, username: me().name })
+    });
+    const data = await resp.json();
+    if (data.success && data.payUrl) { location.href = data.payUrl; return; }
+    openModal(`<h3 class="mb16">在线支付暂未开通</h3>
+      <div class="small muted mb16">${esc(data.error || '本站在线支付网关尚未配置，请使用对公转账，或联系管理员开通。')}</div>
+      <button class="btn btn-primary" onclick="closeModal();document.querySelector('input[name=pay][value=\"对公转账\"]').checked=true;startRecharge()">改用对公转账</button>
+      <button class="btn btn-ghost mt8" onclick="closeModal()">返回</button>`);
+  } catch (e) { toast('网络错误，在线支付暂不可用', 'err'); }
 }
-function confirmRecharge(amt) {
-  closeModal();
-  recharge(+amt.toFixed(2), `充值（${(document.querySelector('input[name=pay]:checked') || {}).value || '在线支付'}）`);
-}
+
+function confirmRecharge(amt) { toast('请在收银台完成支付，到账自动入账'); }
+
 function recharge(amount, pack) {
   const u = me();
   u.balance = +(u.balance + amount).toFixed(2);
