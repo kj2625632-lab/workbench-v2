@@ -7,8 +7,8 @@ function render() {
   if (query) new URLSearchParams(query).forEach((v, k) => q[k] = v);
   if (q.tab && ['login', 'register', 'apikey'].includes(q.tab)) STATE.loginTab = q.tab;
   if (!SESSION.captchaCode) newCaptcha();
-  if (!SESSION.authed) loadSession();
   loadAccounts();
+  if (!SESSION.authed) loadSession();
 
   let html = '';
   if (path === '/' || path === '/demo') {
