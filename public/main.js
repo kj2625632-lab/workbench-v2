@@ -7,6 +7,7 @@ function render() {
   if (query) new URLSearchParams(query).forEach((v, k) => q[k] = v);
   if (q.tab && ['login', 'register', 'apikey'].includes(q.tab)) STATE.loginTab = q.tab;
   if (!SESSION.captchaCode) newCaptcha();
+  if (!SESSION.authed) loadSession();
 
   let html = '';
   if (path === '/' || path === '/demo') {
@@ -16,27 +17,31 @@ function render() {
   } else if (path.startsWith('/app')) {
     if (!SESSION.authed) html = viewLogin();
     else {
+      if (path === '/app' || path === '/app/') {
+        html = viewAppShell(viewOverview());
+      } else if (path.startsWith('/app/admin')) {
+        const seg = path.replace('/app/admin', '').replace(/^\//, '');
+        const amap = {
+          '': viewAdminHome, users: viewAdminUsers, downline: viewAdminDownline, orders: viewAdminOrders,
+          billing: viewAdminBilling, redeem: viewAdminRedeem, gateway: viewAdminGateway, leadapi: viewAdminLeadApi,
+          logs: viewAdminLogs, audit: viewAdminAudit
+        };
+        if (SESSION.role === 'user') html = viewAppShell(view404());
+        else html = viewAppShell((amap[seg] || viewAdminHome)());
+      } else {
       const sub = path.replace('/app', '').replace(/^\//, '');
       const map = {
-        '': viewOverview, chat: viewChat, image: viewImage, video: viewVideo,
+        chat: viewChat, image: viewImage, video: viewVideo,
         storyboard: viewStoryboard, reverse: viewReverse, tts: viewTts, batch: viewBatch,
         templates: viewTemplates, assets: viewAssets, queue: viewQueue,
         logs: viewLogs, wallet: viewWallet, settings: viewSettings
       };
       html = viewAppShell((map[sub] || view404)());
+      }
     }
   } else if (path.startsWith('/admin')) {
     if (!SESSION.authed) html = viewLogin();
-    else if (SESSION.role === 'user') html = viewAppShell(view404());
-    else {
-      const seg = path.split('/')[2] || '';
-      const map = {
-        '': viewAdminHome, users: viewAdminUsers, orders: viewAdminOrders,
-        billing: viewAdminBilling, gateway: viewAdminGateway, leadapi: viewAdminLeadApi,
-        logs: viewAdminLogs, audit: viewAdminAudit, pricing: viewAdminBilling
-      };
-      html = viewAdmin((map[seg] || viewAdminHome)());
-    }
+    else { location.replace('#' + path.replace('/admin', '/app/admin')); return; }
   } else if (path === '/api-docs') {
     html = SESSION.authed ? viewAppShell(viewApiDocs()) : `
       <div class="topbar"><button class="btn btn-ghost btn-sm" onclick="go('/')">← 返回首页</button>
