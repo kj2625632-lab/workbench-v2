@@ -184,13 +184,7 @@ async function doLogin() {
       go(acc.role === 'user' ? '/app' : '/app/admin');
       return;
     }
-    // 后端明确说密码错 → 直接报错，别再走本地
-    if (resp.status === 401) {
-      STATE.loginFails++;
-      STATE.authMsg = data.error || '用户名或密码错误';
-      if (STATE.loginFails >= 5) { STATE.loginLocked = true; STATE.authMsg = '尝试次数过多，账号已临时锁定，请 15 分钟后再试'; }
-      newCaptcha(); render(); return;
-    }
+    // 后端 401（可能是内置 admin / 本地账号）→ 继续走本地兜底
   } catch (e) { /* 后端不可用时走本地 */ }
 
   // 2) 本地兜底（内置 admin / 本地注册账号）
@@ -201,7 +195,7 @@ async function doLogin() {
       STATE.loginLocked = true;
       STATE.authMsg = '尝试次数过多，账号已临时锁定，请 15 分钟后再试（防撞库）';
     } else {
-      STATE.authMsg = '用户名或密码错误（' + (5 - STATE.loginFails) + ' 次后锁定）。若注册过账号请用注册时的密码。';
+      STATE.authMsg = '用户名或密码错误（' + (5 - STATE.loginFails) + ' 次后锁定）。admin 用 admin+任意6位密码；注册账号用注册时的密码。';
     }
     newCaptcha(); render(); return;
   }
