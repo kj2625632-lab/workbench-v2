@@ -42,7 +42,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "rebuild") {
-      const result = execSync(`cd /opt/wb && npx next build 2>&1 | tail -10`, { timeout: 300000, encoding: "utf-8" });
+      // 安全构建：先备份 .next，失败还原，绝不打挂线上
+      const result = execSync(
+        `cd /opt/wb && rm -rf /tmp/next-bak && cp -a .next /tmp/next-bak 2>/dev/null; if npx next build 2>&1 | tail -10; then echo BUILD_OK; else echo BUILD_FAIL_RESTORE; rm -rf .next; cp -a /tmp/next-bak .next 2>/dev/null; exit 1; fi`,
+        { timeout: 300000, encoding: "utf-8" }
+      );
       return NextResponse.json({ success: true, output: result });
     }
 
