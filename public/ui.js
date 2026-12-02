@@ -15,6 +15,24 @@ function closeModal() { $('#modal-root').innerHTML = ''; }
 function go(hash) { location.hash = hash; }
 function currentRoute() { return location.hash.replace(/^#/, '') || '/'; }
 function money(n) { return '¥' + (+n).toFixed(2); }
+/* ===== 会话持久化（刷新/切换页面不掉线） ===== */
+function saveSession() {
+  try { localStorage.setItem('bk_session', JSON.stringify({ accountId: SESSION.accountId, role: SESSION.role, authed: true })); } catch {}
+}
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem('bk_session') || 'null');
+    if (s && s.authed && acct(s.accountId)) {
+      SESSION.authed = true; SESSION.accountId = s.accountId; SESSION.role = s.role;
+      return true;
+    }
+  } catch {}
+  return false;
+}
+function clearSession() {
+  try { localStorage.removeItem('bk_session'); } catch {}
+  SESSION.authed = false; SESSION.accountId = null; SESSION.role = 'guest';
+}
 
 const STATE = {
   sidebarOpen: false,
