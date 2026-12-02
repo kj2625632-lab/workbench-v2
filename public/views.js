@@ -220,8 +220,9 @@ async function doRegister() {
   if (!checkCaptcha()) return;
   const name = ($('#f-user')?.value || 'user_' + Date.now().toString(36)).trim();
   const acc = { id: 'U-' + Date.now().toString(36), name, role: 'user', inviteCode: '', invitedBy: code, balance: 0, spent: 0, status: 'active', createdAt: new Date().toISOString().slice(0, 10), last: '刚刚', phone: ($('#f-phone')?.value || '').trim() };
-  DB_ACCOUNTS.push(acc);
-  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = 'user';
+  DB_ACCOUNTS.push(acc); saveAccounts();
+  try { await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'register', username: name, password: ($('#f-pw')?.value || '123456') }) }); } catch (e) {}
+  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = 'user'; saveSession();
   toast(`注册成功 · 渠道归属 ${code}（${inviter.name}）`, 'ok');
   go('/app');
 }
