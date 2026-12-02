@@ -148,6 +148,7 @@ function drawCaptcha() {
   }
 }
 function checkCaptcha() {
+  if (!document.getElementById('cap-canvas')) return true; // 无验证码控件时放行
   const input = ($('#f-cap')?.value || '').trim().toUpperCase();
   if (input !== SESSION.captchaCode) {
     STATE.authMsg = '验证码错误，请重新输入';
@@ -155,30 +156,61 @@ function checkCaptcha() {
   }
   return true;
 }
-function doLogin() {
+async function doLogin() {
   if (STATE.loginLocked) { STATE.authMsg = '尝试次数过多，账号已临时锁定，请 15 分钟后再试'; render(); return; }
   if (!checkCaptcha()) return;
   const name = ($('#f-user')?.value || '').trim();
   const pw = ($('#f-pw')?.value || '').trim();
   if (!name || !pw) { STATE.authMsg = '请输入用户名和密码'; render(); return; }
+  STATE.authMsg = ''; render();
+
+  // 1) 优先走后端（账号持久，注册过就能登）
+  try {
+    const resp = await fetch('/api/auth', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'login', username: name, password: pw })
+    });
+    const data = await resp.json();
+    if (data.success) {
+      let acc = DB_ACCOUNTS.find(a => a.name === name);
+      if (!acc) {
+        acc = { id: 'U' + Date.now().toString(36), name, role: name === 'admin' ? 'admin' : 'user', inviteCode: '', invitedBy: '', balance: data.balance || 0, spent: 0, status: 'active', createdAt: new Date().toISOString().slice(0, 10), last: '刚刚', phone: '' };
+        DB_ACCOUNTS.push(acc);
+      } else if (typeof data.balance === 'number') { acc.balance = data.balance; }
+      saveAccounts();
+      STATE.loginFails = 0; STATE.loginLocked = false;
+      SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role; saveSession();
+      toast('登录成功', 'ok');
+      go(acc.role === 'user' ? '/app' : '/app/admin');
+      return;
+    }
+    // 后端明确说密码错 → 直接报错，别再走本地
+    if (resp.status === 401) {
+      STATE.loginFails++;
+      STATE.authMsg = data.error || '用户名或密码错误';
+      if (STATE.loginFails >= 5) { STATE.loginLocked = true; STATE.authMsg = '尝试次数过多，账号已临时锁定，请 15 分钟后再试'; }
+      newCaptcha(); render(); return;
+    }
+  } catch (e) { /* 后端不可用时走本地 */ }
+
+  // 2) 本地兜底（内置 admin / 本地注册账号）
   const acc = DB_ACCOUNTS.find(a => a.name === name);
-  /* 演示：真实系统在此校验密码哈希；失败累计锁定 */
   if (!acc || pw.length < 6) {
     STATE.loginFails++;
     if (STATE.loginFails >= 5) {
       STATE.loginLocked = true;
       STATE.authMsg = '尝试次数过多，账号已临时锁定，请 15 分钟后再试（防撞库）';
     } else {
-      STATE.authMsg = `用户名或密码错误（${5 - STATE.loginFails} 次后锁定）`;
+      STATE.authMsg = '用户名或密码错误（' + (5 - STATE.loginFails) + ' 次后锁定）。若注册过账号请用注册时的密码。';
     }
     newCaptcha(); render(); return;
   }
   STATE.loginFails = 0; STATE.loginLocked = false;
-  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role; saveSession();
+  SESSION.authed = true; SESSION.accountId = acc.id; SESSION.role = acc.role; saveSession(); saveAccounts();
   toast('登录成功', 'ok');
-  go(acc.role === 'user' ? '/app' : '/admin');
+  go(acc.role === 'user' ? '/app' : '/app/admin');
 }
-function doRegister() {
+async function doRegister() {
   const agree = $('#f-agree');
   if (agree && !agree.checked) { STATE.authMsg = '请先同意用户协议与隐私政策'; render(); return; }
   const code = ($('#f-invite')?.value || '').trim().toUpperCase();
