@@ -1,7 +1,7 @@
 // 支付回调（易支付 notify_url）—— 校验签名后给用户真实入账
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "fs";
 import { join } from "path";
 
 const DATA_DIR = join(process.cwd(), "data");
