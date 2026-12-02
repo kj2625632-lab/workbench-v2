@@ -8,6 +8,7 @@ function render() {
   if (q.tab && ['login', 'register', 'apikey'].includes(q.tab)) STATE.loginTab = q.tab;
   if (!SESSION.captchaCode) newCaptcha();
   if (!SESSION.authed) loadSession();
+  loadAccounts();
 
   let html = '';
   if (path === '/' || path === '/demo') {
